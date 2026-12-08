@@ -68,7 +68,7 @@
         "name": "{port} 原始十六进制"
       },
       "supported_protocols": {
-        "name": "{port} 支持的协议"
+        "name": "{port} 握手协议"
       }
     },
     "binary_sensor": {

@@ -68,7 +68,7 @@
         "name": "{port} Raw Hex"
       },
       "supported_protocols": {
-        "name": "{port} Supported Protocols"
+        "name": "{port} Handshake Protocol"
       }
     },
     "binary_sensor": {

@@ -50,157 +50,78 @@ decode_port_value = _decoder.decode_port_value
 decode_handshake_value = _decoder.decode_handshake_value
 
 
-def test_decode_idle_value() -> None:
-    """Idle ports decode as zeroed measurements."""
-    decoded = decode_port_value(4864)
-
-    assert decoded.raw_hex == "0x00001300"
-    assert decoded.in_use is False
-    assert decoded.protocol == "idle"
-    assert decoded.protocol_code == 0x13
-    assert decoded.current == 0.0
-    assert decoded.voltage == 0.0
-    assert decoded.power == 0.0
+resolve_protocol = _decoder.resolve_protocol
 
 
-def test_decode_pd_fixed_value() -> None:
-    """Known PD fixed values decode correctly."""
-    decoded = decode_port_value(0xC81E0A01)
-
-    assert decoded.in_use is True
-    assert decoded.protocol == "pd_fixed"
-    assert decoded.protocol_code == 0x0A
-    assert decoded.current == 3.0
-    assert decoded.voltage == 20.0
-    assert decoded.power == 60.0
+def test_idle_and_voltage_extension():
+    idle = decode_port_value(0x00001300)
+    assert not idle.in_use
+    assert idle.protocol == "idle"
+    assert idle.power == 0
+    assert not decode_port_value(0x00000080).in_use
 
 
-def test_decode_pps_value() -> None:
-    """Known PPS values decode correctly."""
-    decoded = decode_port_value(0xC8280801)
-
-    assert decoded.in_use is True
-    assert decoded.protocol == "pd_pps"
-    assert decoded.current == 4.0
-    assert decoded.voltage == 20.0
-    assert decoded.power == 80.0
-
-
-def test_unknown_protocol_is_preserved() -> None:
-    """Unknown protocol codes are surfaced for debugging."""
-    decoded = decode_port_value(0x33092201)
-
-    assert decoded.in_use is True
-    assert decoded.protocol == "unknown_0x22"
-
-
-def test_decode_string_input() -> None:
-    """Home Assistant states arrive as strings and must decode identically."""
-    decoded = decode_port_value("3357411841")
-
-    assert decoded.raw_hex == "0xC81E0A01"
-    assert decoded.in_use is True
-    assert decoded.protocol == "pd_fixed"
-    assert decoded.current == 3.0
-    assert decoded.voltage == 20.0
-    assert decoded.power == 60.0
+def test_ipad_sample():
+    port = decode_port_value(0x95101503)
+    assert port.in_use
+    assert port.voltage == 14.9
+    assert port.current == 1.6
+    assert port.power == 23.84
+    assert port.protocol_code == 0x15
+    assert port.protocol == "unknown_0x15"
+    high, low = decode_handshake_value(0x072D000F)
+    assert high.protocol == "PD"
+    assert high.protocol_code == 7
+    assert high.raw_hex == "0x072D"
+    assert high.power_raw == 45
+    assert low.protocol is None
+    assert low.power_raw == 15
+    assert resolve_protocol(port, high) == "PD"
+    assert resolve_protocol(port, low) == "unknown_0x15"
+    assert resolve_protocol(port, None) == "unknown_0x15"
 
 
-def test_decode_float_and_whitespace_input() -> None:
-    """Floats and padded strings normalize to the same uint32."""
-    assert decode_port_value(0xC81E0A01).raw_decimal == decode_port_value(
-        "  3357411841.0\n"
-    ).raw_decimal
+def test_nine_bit_voltage():
+    for voltage, raw in [(28.0, 0x18101581), (36.0, 0x68101581), (48.0, 0xE0101581)]:
+        port = decode_port_value(raw)
+        assert port.in_use
+        assert port.voltage == voltage
+        assert port.current == 1.6
+        assert port.power == round(voltage * 1.6, 2)
 
 
-def test_negative_value_wraps_to_uint32() -> None:
-    """Negative raw values are masked into the uint32 range."""
-    decoded = decode_port_value(-1)
-
-    assert decoded.raw_decimal == 0xFFFFFFFF
-    assert decoded.raw_hex == "0xFFFFFFFF"
-    assert decoded.in_use is True
-    assert decoded.byte_0 == 0xFF
-    assert decoded.byte_3 == 0xFF
+def test_all_vendor_handshake_codes():
+    names = ["5V", "5V", "QC", "AFC", "FCP", "SCP", "PD", "PPS", "PPS", "UFCS", "DC", "AVS"]
+    for code, name in enumerate(names, 1):
+        high, low = decode_handshake_value((code << 24) | (45 << 16) | (code << 8) | 15)
+        assert high.protocol == low.protocol == name
+        assert high.power_raw == 45
+        assert low.power_raw == 15
 
 
-def test_idle_byte_is_the_in_use_flag() -> None:
-    """Only byte_0 drives in_use; a non-zero protocol byte alone is still idle."""
-    decoded = decode_port_value(0x00001300)
-
-    assert decoded.protocol_code == 0x13
-    assert decoded.in_use is False
-    assert decoded.protocol == "idle"
-
-
-def test_max_uint32_decodes_without_overflow() -> None:
-    """The largest uint32 decodes every byte to 0xFF without overflow."""
-    decoded = decode_port_value(0xFFFFFFFF)
-
-    assert decoded.in_use is True
-    assert (decoded.byte_0, decoded.byte_1, decoded.byte_2, decoded.byte_3) == (
-        0xFF,
-        0xFF,
-        0xFF,
-        0xFF,
-    )
-    assert decoded.current == 25.5
-    assert decoded.voltage == 25.5
-
-
-def test_decode_dcp_protocol() -> None:
-    """Protocol code 0x02 decodes as dcp (standard 5V 2.4A)."""
-    decoded = decode_port_value(0x32180201)
-
-    assert decoded.in_use is True
-    assert decoded.protocol == "dcp"
-    assert decoded.protocol_code == 0x02
-    assert decoded.current == 2.4
-    assert decoded.voltage == 5.0
-    assert decoded.power == 12.0
-
-
-def test_decode_handshake_c1_c2() -> None:
-    """C1/C2 handshake (9830550) splits into two identical 16-bit masks."""
-    high, low = decode_handshake_value(9830550)
-
-    assert high.raw_hex == "0x0096"
-    assert low.raw_hex == "0x0096"
-    assert high.protocols == ("pd", "dcp", "unknown_0x04", "unknown_0x07")
-    assert low.protocols == high.protocols
-
-
-def test_decode_handshake_zero() -> None:
-    """A zero handshake means no capabilities on either port."""
+def test_handshake_zero_unknown_and_idle():
     high, low = decode_handshake_value(0)
-
-    assert high.raw_hex == "0x0000"
-    assert low.raw_hex == "0x0000"
-    assert high.protocols == ()
-    assert low.protocols == ()
-
-
-def test_decode_handshake_c3_a() -> None:
-    """C3/A handshake (21692416) splits into C3 capabilities and empty A."""
-    high, low = decode_handshake_value(21692416)
-
-    assert high.raw_hex == "0x014B"
-    assert low.raw_hex == "0x0000"
-    assert high.protocols == ("unknown_0x00", "pd", "pd_pps")
-    assert low.protocols == ()
+    assert high.protocol is None and low.protocol is None
+    high, low = decode_handshake_value(0xFE100C2D)
+    assert high.protocol == "unknown_0xFE"
+    assert low.protocol == "AVS"
+    assert resolve_protocol(decode_port_value(0), low) == "idle"
 
 
-def test_decode_handshake_string_input() -> None:
-    """Home Assistant states arrive as strings and must decode identically."""
-    high, _ = decode_handshake_value("9830550")
+def test_input_normalization():
+    raw = 0xC81E0A01
+    for value in [raw, str(raw), f"  {raw}.0\n", float(raw), raw - 2**32]:
+        port = decode_port_value(value)
+        assert port.raw_decimal == raw
+        assert port.voltage == 20.0
+        assert port.current == 3.0
+        assert port.power == 60.0
+    assert decode_handshake_value(str(0x072D000F))[0].protocol == "PD"
 
-    assert high.raw_hex == "0x0096"
-    assert "pd" in high.protocols
-    assert "dcp" in high.protocols
 
-
-def test_decode_handshake_deduplicates_protocols() -> None:
-    """Multiple PD protocol codes collapse to a single 'pd' entry."""
-    high, _ = decode_handshake_value(21692416)
-
-    assert high.protocols.count("pd") == 1
+def test_max_uint32():
+    port = decode_port_value(-1)
+    assert port.raw_hex == "0xFFFFFFFF"
+    assert port.voltage == 51.1
+    assert port.current == 25.5
+    assert port.in_use

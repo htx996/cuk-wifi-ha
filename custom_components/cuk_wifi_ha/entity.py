@@ -37,7 +37,7 @@ class CukWifiHaBaseEntity(Entity):
             model=MODEL,
             name=entry.title,
             sw_version=SW_VERSION,
-            configuration_url="https://github.com/neon9809/cuk-wifi-ha",
+            configuration_url="https://github.com/htx996/cuk-wifi-ha",
         )
 
     async def async_added_to_hass(self) -> None:

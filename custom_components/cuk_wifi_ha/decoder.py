@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .const import PROTOCOL_MAP
+from .const import HANDSHAKE_PROTOCOL_MAP
 
 
 @dataclass(slots=True, frozen=True)
@@ -46,7 +46,7 @@ def decode_port_value(raw_value: str | int | float) -> PortDecodeResult:
     byte_2 = (raw_decimal >> 16) & 0xFF
     byte_3 = (raw_decimal >> 24) & 0xFF
 
-    in_use = byte_0 != 0
+    in_use = (byte_0 & 0x7F) != 0
 
     if not in_use:
         return PortDecodeResult(
@@ -65,15 +65,15 @@ def decode_port_value(raw_value: str | int | float) -> PortDecodeResult:
         )
 
     current = round(byte_2 / 10.0, 1)
-    voltage = round(byte_3 / 10.0, 1)
-    power = round((byte_2 / 10.0) * (byte_3 / 10.0), 2)
+    voltage = (byte_3 | ((byte_0 >> 7) << 8)) / 10.0
+    power = round(voltage * current, 2)
 
     return PortDecodeResult(
         raw_decimal=raw_decimal,
         raw_hex=f"0x{raw_decimal:08X}",
         in_use=True,
         protocol_code=byte_1,
-        protocol=PROTOCOL_MAP.get(byte_1, f"unknown_0x{byte_1:02X}"),
+        protocol=f"unknown_0x{byte_1:02X}",
         current=current,
         voltage=voltage,
         power=power,
@@ -86,40 +86,42 @@ def decode_port_value(raw_value: str | int | float) -> PortDecodeResult:
 
 @dataclass(slots=True, frozen=True)
 class HandshakePortResult:
-    """Decoded handshake/capability data for one charging port."""
+    """Negotiated protocol and raw power byte for one port."""
 
     raw_hex: str
-    protocols: tuple[str, ...]
+    protocol_code: int
+    protocol: str | None
+    power_raw: int
 
 
 def _decode_handshake_port(value: int) -> HandshakePortResult:
-    """Decode a 16-bit handshake bitmask into supported protocols.
-
-    Bit N being set indicates support for protocol code N.
-    """
-    protocols: list[str] = []
-    seen: set[str] = set()
-    for bit in range(16):
-        if value & (1 << bit):
-            name = PROTOCOL_MAP.get(bit, f"unknown_0x{bit:02X}")
-            if name not in seen:
-                protocols.append(name)
-                seen.add(name)
+    """Decode an 8-bit enum followed by an unscaled power byte."""
+    code = (value >> 8) & 0xFF
     return HandshakePortResult(
         raw_hex=f"0x{value:04X}",
-        protocols=tuple(protocols),
+        protocol_code=code,
+        protocol=(
+            HANDSHAKE_PROTOCOL_MAP.get(code, f"unknown_0x{code:02X}")
+            if code else None
+        ),
+        power_raw=value & 0xFF,
     )
 
 
 def decode_handshake_value(
     raw_value: str | int | float,
 ) -> tuple[HandshakePortResult, HandshakePortResult]:
-    """Decode a handshake uint32 into (high_port, low_port) results.
-
-    The high 16 bits belong to the first port (C1 or C3),
-    the low 16 bits to the second port (C2 or A).
-    """
+    """Decode the high and low port pairs (C1/C2 or C3/A)."""
     value = _normalize_raw_value(raw_value)
-    high = (value >> 16) & 0xFFFF
-    low = value & 0xFFFF
-    return _decode_handshake_port(high), _decode_handshake_port(low)
+    return _decode_handshake_port(value >> 16), _decode_handshake_port(value & 0xFFFF)
+
+
+def resolve_protocol(
+    port: PortDecodeResult, handshake: HandshakePortResult | None
+) -> str:
+    """Use the handshake enum rather than guessing from the port byte."""
+    if not port.in_use:
+        return "idle"
+    if handshake is not None and handshake.protocol is not None:
+        return handshake.protocol
+    return port.protocol

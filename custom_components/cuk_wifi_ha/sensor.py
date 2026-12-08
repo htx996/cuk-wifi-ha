@@ -31,6 +31,7 @@ from .const import (
     DOMAIN,
     PORT_LABELS,
 )
+from .decoder import resolve_protocol
 from .runtime import CukWifiHaRuntime
 from .entity import CukWifiHaBaseEntity
 
@@ -91,7 +92,7 @@ HANDSHAKE_DESCRIPTION = CukWifiHaSensorDescription(
     key="supported_protocols",
     translation_key="supported_protocols",
     entity_category=EntityCategory.DIAGNOSTIC,
-    icon="mdi:format-list-bulleted",
+    icon="mdi:usb-port",
     value_key="supported_protocols",
 )
 
@@ -140,12 +141,15 @@ class CukWifiHaPortSensor(CukWifiHaBaseEntity, SensorEntity):
         if decoded is None:
             return None
 
+        if self.entity_description.key == "protocol":
+            return resolve_protocol(decoded, self._runtime.handshake_for_port(self._port_key))
+
         return getattr(decoded, self.entity_description.value_key)
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
         """Return diagnostic raw bytes on the raw_hex diagnostic entity."""
-        if self.entity_description.key != "raw_hex":
+        if self.entity_description.key not in ("raw_hex", "protocol"):
             return None
 
         decoded = self._decoded
@@ -165,7 +169,7 @@ class CukWifiHaPortSensor(CukWifiHaBaseEntity, SensorEntity):
 
 
 class CukWifiHaHandshakeSensor(CukWifiHaBaseEntity, SensorEntity):
-    """Represent supported-protocols decoded from the handshake field."""
+    """Represent negotiated protocol (legacy entity key retained)."""
 
     entity_description: CukWifiHaSensorDescription
 
@@ -189,11 +193,9 @@ class CukWifiHaHandshakeSensor(CukWifiHaBaseEntity, SensorEntity):
 
     @property
     def native_value(self) -> Any:
-        """Return the supported protocols as a comma-separated string."""
+        """Return the handshake protocol, not a capability list."""
         handshake = self._runtime.handshake_for_port(self._port_key)
-        if handshake is None or not handshake.protocols:
-            return None
-        return ", ".join(handshake.protocols)
+        return handshake.protocol if handshake is not None else None
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any] | None:
@@ -203,5 +205,7 @@ class CukWifiHaHandshakeSensor(CukWifiHaBaseEntity, SensorEntity):
             return None
         return {
             ATTR_HANDSHAKE_RAW_HEX: handshake.raw_hex,
+            "handshake_protocol_code": handshake.protocol_code,
+            "handshake_power_raw": handshake.power_raw,
             ATTR_SOURCE_ENTITY_ID: self._runtime.handshake_source_entity(self._port_key),
         }

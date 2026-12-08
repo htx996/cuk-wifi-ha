@@ -45,19 +45,20 @@ HANDSHAKE_PORT_PAIRS: dict[str, tuple[str, str]] = {
     CONF_PORT_C3A_HANDSHAKE: (PORT_C3, PORT_A),
 }
 
-PROTOCOL_MAP: dict[int, str] = {
-    0x01: "pd",
-    0x02: "dcp",
-    0x03: "pd",
-    0x05: "pd",
-    0x06: "pd",
-    0x08: "pd_pps",
-    0x0A: "pd_fixed",
-    0x30: "pd",
-    0x60: "usb_a",
-    0x70: "usb_a_qc",
-    0x80: "pd",
-    0x15: "AVS"
+# AP01 app v1.1.16 handshake enum (not the raw port-info byte).
+HANDSHAKE_PROTOCOL_MAP: dict[int, str] = {
+    0x01: "5V",
+    0x02: "5V",
+    0x03: "QC",
+    0x04: "AFC",
+    0x05: "FCP",
+    0x06: "SCP",
+    0x07: "PD",
+    0x08: "PPS",
+    0x09: "PPS",
+    0x0A: "UFCS",
+    0x0B: "DC",
+    0x0C: "AVS",
 }
 
 ATTR_SOURCE_ENTITY_ID = "source_entity_id"
