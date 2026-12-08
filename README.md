@@ -1,6 +1,6 @@
 # cuk-wifi-ha
 
-[![View in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=neon9809&repository=cuk-wifi-ha&category=integration)
+[![View in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=htx996&repository=cuk-wifi-ha&category=integration)
 [![Add to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start?domain=cuk_wifi_ha)
 
 `cuk-wifi-ha` 是一个 Home Assistant 自定义集成，用来解码 `ha_xiaomi_home` 暴露出的酷态科端口原始 `uint32` 数值，并生成可直接使用的电压、电流、功率、协议和端口占用状态实体。
