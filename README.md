@@ -65,11 +65,11 @@ bytes(LE) = [0x00, 0x13, 0x00, 0x00]
 
 ### 通过 HACS 安装
 
-本集成已收录在 HACS 默认商店，推荐通过 HACS 安装：
+本仓库为独立维护版本，推荐通过 HACS 自定义存储库安装：：
 
 1. 点击下方按钮在 HACS 中打开本仓库，然后点击「下载」：
 
-   [![View in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=neon9809&repository=cuk-wifi-ha&category=integration)
+   [![View in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=htx996&repository=cuk-wifi-ha&category=integration)
 
 2. 下载完成后重启 Home Assistant。
 3. 点击下方按钮一键进入配置流程，依次选择来自 `Xiaomi Home` 的四个原始传感器：
@@ -135,6 +135,7 @@ bytes(LE) = [0x00, 0x13, 0x00, 0x00]
 | `0x60` | `usb_a` |
 | `0x70` | `usb_a_qc` |
 | `0x80` | `pd` |
+| `0x15` | `AVS` |
 
 未知编码会显示为 `unknown_0xXX`。
 
